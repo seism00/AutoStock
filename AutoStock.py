@@ -45,6 +45,7 @@ if MAX_BUY_CNT < 1:
     MAX_BUY_CNT = 1
 
 msg_low_price = 0
+real_qty = 0
 
 TOKEN_FILE = "access_token.txt" #토큰을 저장할 파일명
 
@@ -144,11 +145,12 @@ def safe_api_request_token(url, headers, params, method="GET"):
                     res = requests.post(url, headers=headers, data=json.dumps(params))
 
                 if res.status_code != 200:
+                    send_message_log(f"[공통] HTTP 에러 ({res.status_code}): {res.text}")
                     time.sleep(2)
                     continue
 
                 data = res.json()
-                # 수정: rt_cd가 아예 없는 API(예: hashkey)는 HTTP 200이면 성공으로 간주
+                # rt_cd가 아예 없는 API(예: 토큰 발급)는 HTTP 200이면 성공으로 간주
                 if "rt_cd" not in data:
                     return data
 
@@ -208,11 +210,12 @@ def safe_api_request(url, headers, params, method="GET"):
                     res = requests.post(url, headers=headers, data=json.dumps(params))
 
                 if res.status_code != 200:
+                    send_message_log(f"[공통] HTTP 에러 ({res.status_code}): {res.text}")
                     time.sleep(2)
                     continue
 
                 data = res.json()
-                # 수정: rt_cd가 아예 없는 API(예: hashkey)는 HTTP 200이면 성공으로 간주
+                # rt_cd가 아예 없는 API(예: 토큰 발급)는 HTTP 200이면 성공으로 간주
                 if "rt_cd" not in data:
                     return data
 
@@ -577,26 +580,6 @@ def get_balance():
 #####################################
 #####################################
 #####################################
-def hashkey(datas):
-    PATH = "uapi/hashkey"
-    URL = f"{URL_BASE}/{PATH}"
-    headers = {
-        'content-Type' : 'application/json',
-        'appKey' : APP_KEY,
-        'appSecret' : APP_SECRET,
-    }
-
-    data_res = safe_api_request(URL, headers, datas, method="POST")
-
-    # 수정: rt_cd를 체크하지 않고 HASH 키가 있는지 확인
-    if data_res and "HASH" in data_res:
-        return data_res.get("HASH")
-
-    # 실패 시 로그 출력
-    send_message_log(f"[hashkey] 발급 실패 응답: {data_res}")
-    return None
-
-#####################################
 #####################################
 def buy(code="005930", qty="1"):
     """주식 시장가 매수"""
@@ -610,30 +593,19 @@ def buy(code="005930", qty="1"):
         "ORD_DVSN": "01",
         "ORD_QTY": str(int(qty)),
         "ORD_UNPR": "0",
+        "EXCG_ID_DVSN_CD": "KRX",
     }
 
-    # --- 분리 처리 시작 ---
-    # 1. 해쉬키를 먼저 따로 받습니다.
-    h_key = hashkey(data_payload)
-
-    # 2. 해쉬키 발급에 실패했다면 주문을 중단합니다.
-    if h_key is None:
-        send_message(f"[매수 중단] 해쉬키 발급 실패: {code}")
-        raise Exception("safe_api_request Error (None)")
-    # --- 분리 처리 끝 ---
-
-    # 3. 해쉬키가 성공했을 때만 헤더를 구성합니다.
     headers = {
-        "Content-Type":"application/json",
-        "authorization":f"Bearer {ACCESS_TOKEN}",
-        "appKey":APP_KEY,
-        "appSecret":APP_SECRET,
-        "tr_id":"TTTC0802U",
-        "custtype":"P",
-        "hashkey" : h_key  # 받아놓은 해쉬키 사용
+        "Content-Type": "application/json; charset=utf-8",
+        "authorization": f"Bearer {ACCESS_TOKEN}",
+        "appKey": APP_KEY,
+        "appSecret": APP_SECRET,
+        "tr_id": "TTTC0012U",
+        "custtype": "P",
     }
 
-    # 4. 실제 주문 API 호출
+    # 실제 주문 API 호출
     data_res = safe_api_request(URL, headers, data_payload, method="POST")
     if not data_res:
         raise Exception("safe_api_request Error (None)")
@@ -654,32 +626,23 @@ def sale(code="005930", qty="1"):
         "CANO": CANO,
         "ACNT_PRDT_CD": ACNT_PRDT_CD,
         "PDNO": code,
+        "SLL_TYPE": "01",
         "ORD_DVSN": "01",
-        "ORD_QTY": qty,
+        "ORD_QTY": str(int(qty)),
         "ORD_UNPR": "0",
+        "EXCG_ID_DVSN_CD": "KRX",
     }
 
-    # --- 분리 처리 시작 ---
-    # 1. 해쉬키를 먼저 따로 받습니다.
-    h_key = hashkey(data_payload)
-
-    # 2. 해쉬키 발급에 실패했다면 주문을 중단합니다.
-    if h_key is None:
-        send_message(f"[매수 중단] 해쉬키 발급 실패: {code}")
-        raise Exception("safe_api_request Error (None)")
-    # --- 분리 처리 끝 ---
-
-    # 3. 해쉬키가 성공했을 때만 헤더를 구성합니다.
-    headers = {"Content-Type":"application/json",
-        "authorization":f"Bearer {ACCESS_TOKEN}",
-        "appKey":APP_KEY,
-        "appSecret":APP_SECRET,
-        "tr_id":"TTTC0801U",
-        "custtype":"P",
-        "hashkey" : h_key  # 받아놓은 해쉬키 사용
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "authorization": f"Bearer {ACCESS_TOKEN}",
+        "appKey": APP_KEY,
+        "appSecret": APP_SECRET,
+        "tr_id": "TTTC0011U",
+        "custtype": "P",
     }
 
-    # 4. 실제 주문 API 호출
+    # 실제 주문 API 호출
     data_res = safe_api_request(URL, headers, data_payload, method="POST")
     if not data_res:
         raise Exception("safe_api_request Error (None)")
@@ -1326,6 +1289,7 @@ def set_my_oder(sym, price, mode):
 
 ##############################################################
 def buy_stocks (sym):
+    global real_qty
 
     #####################################
     # 매수
@@ -1437,6 +1401,7 @@ def buy_stocks (sym):
             send_message_log( f"{sym} = 매수 거부로 종료함: {delay_count}")
             sys.exit()
         if stock_qty < tmp_stock_qty:
+            real_qty = int(tmp_stock_qty)
             break
 
     stock_cash_1 = tmp_stock_cash - stock_cash
@@ -1607,6 +1572,7 @@ def sell_Offsetting_Processing (sym):
 ##############################################################
 ##############################################################
 def sell_stocks (sym):
+    global real_qty
     ###################################
     # 매도
     send_message_log("sell_stocks")
@@ -1673,6 +1639,7 @@ def sell_stocks (sym):
             send_message_log( f"{sym} = 매도 거부로 종료함: {delay_count}")
             sys.exit()
         if stock_qty > tmp_stock_qty:
+            real_qty = int(tmp_stock_qty)
             break
 
     send_message_log ( f"{sym}) 주식금액     : {tmp_stock_cash}")
@@ -1756,6 +1723,7 @@ def sell_stocks (sym):
 ##############################################################
 
 def do_action(code):
+    global real_qty
     send_message_monitor (f"Action triggered at {datetime.now()}")
     my_price = get_list_my_order(code)
     send_message_monitor( f"주식 코드: {code})")
@@ -1776,6 +1744,7 @@ def do_action(code):
     stock, evaluation = get_stock_balance_now_struct (code)
 
     if len(stock) > 0:
+        real_qty = int(stock['hldg_qty'])
         send_message_monitor ("===========================")
         send_message_monitor (f" {stock['prdt_name']} : 상품명")
         #send_message_monitor (f" {stock['trad_dvsn_name']} : 매매구분명")
@@ -2021,6 +1990,7 @@ try:
                 fd_tmp.write(f"최저금액 : {min_price:,} 원\n")
                 fd_tmp.write(f"차액 : {diff:,} 원\n")
                 fd_tmp.write(f"장부주식수: {count:,} 개\n")
+                fd_tmp.write(f"실보유주식수: {real_qty:,} 개\n")
                 fd_tmp.write(f"장부총금액 : {total_price:,} 원\n")
                 fd_tmp.write(f"보유금액 : {total_cash:,} 원\n")
                 fd_tmp.write(f"현재가격 [{ticker}]: {current_price:,} 원\n")
@@ -2029,6 +1999,7 @@ try:
                 fd_tmp.write("최저금액 : 0 원\n")
                 fd_tmp.write("차액 : 0 원\n")
                 fd_tmp.write("장부주식수: 0 개\n")
+                fd_tmp.write(f"실보유주식수: {real_qty:,} 개\n")
                 fd_tmp.write("장부총금액 : 0 원\n")
                 fd_tmp.write(f"보유금액 : {total_cash:,} 원\n")
                 fd_tmp.write(f"현재가격 [{ticker}]: {current_price:,} 원\n")
